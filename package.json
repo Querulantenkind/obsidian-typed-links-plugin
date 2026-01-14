@@ -21,7 +21,7 @@
 		"@codemirror/state": "^6.5.2",
 		"@codemirror/view": "^6.36.4",
 		"@types/node": "^22.10.5",
-		"esbuild": "^0.24.2",
+		"esbuild": "^0.25.0",
 		"keycharm": "^0.4.0",
 		"obsidian": "^1.8.7",
 		"tslib": "^2.8.1",
