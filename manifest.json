@@ -4,7 +4,7 @@
 	"version": "1.0.0",
 	"minAppVersion": "1.5.0",
 	"description": "Add semantic relationship types to links using [[type::Target]] syntax",
-	"author": "Luca",
-	"authorUrl": "https://github.com/luca",
+	"author": "Luca Gabriel Oelfke",
+	"authorUrl": "https://github.com/Querulantenkind",
 	"isDesktopOnly": false
 }
