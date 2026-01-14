@@ -36,9 +36,13 @@ export default class TypedLinksPlugin extends Plugin {
 
 		// Register editor extension
 		this.editorExtension = [
-			createTypedLinksExtension(this.settings, (target, type) => {
-				this.navigateToTarget(target, type);
-			}),
+			createTypedLinksExtension(
+				this.settings,
+				(target, type) => {
+					this.navigateToTarget(target, type);
+				},
+				(target) => this.linkExists(target)
+			),
 		];
 		this.registerEditorExtension(this.editorExtension);
 
@@ -156,12 +160,25 @@ export default class TypedLinksPlugin extends Plugin {
 	}
 
 	refreshEditorExtension() {
-		const newExtension = createTypedLinksExtension(this.settings, (target, type) => {
-			this.navigateToTarget(target, type);
-		});
+		const newExtension = createTypedLinksExtension(
+			this.settings,
+			(target, type) => {
+				this.navigateToTarget(target, type);
+			},
+			(target) => this.linkExists(target)
+		);
 		this.editorExtension.length = 0;
 		this.editorExtension.push(newExtension);
 		this.app.workspace.updateOptions();
+	}
+
+	linkExists(target: string): boolean {
+		const activeFile = this.app.workspace.getActiveFile();
+		const file = this.app.metadataCache.getFirstLinkpathDest(
+			target,
+			activeFile?.path || ''
+		);
+		return file !== null;
 	}
 
 	private async activatePanel() {
@@ -216,6 +233,15 @@ export default class TypedLinksPlugin extends Plugin {
 	private postProcessor(el: HTMLElement, ctx: MarkdownPostProcessorContext) {
 		if (!this.settings.showTypeInReadingView) return;
 
+		// Strategy 1: Find typed links in text nodes (Source mode rendering)
+		this.processTextNodes(el);
+
+		// Strategy 2: Find and fix broken links that Obsidian created
+		// Obsidian may render [[type::Target]] as a broken internal link
+		this.processBrokenLinks(el);
+	}
+
+	private processTextNodes(el: HTMLElement): void {
 		const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
 		const nodesToProcess: {node: Text; links: ReturnType<typeof parseTypedLinks>}[] = [];
 
@@ -235,31 +261,8 @@ export default class TypedLinksPlugin extends Plugin {
 				const beforeLink = text.slice(0, link.from);
 				const afterLink = text.slice(link.to);
 
-				// Create typed link element
-				const wrapper = document.createElement('span');
-				wrapper.className = 'typed-link-reading';
+				const wrapper = this.createTypedLinkElement(link);
 
-				// Badge for type
-				const badge = document.createElement('span');
-				badge.className = 'typed-link-badge';
-				const relationType = this.getRelationType(link.type);
-				badge.textContent = relationType?.label || link.type;
-				badge.style.setProperty('--badge-color', relationType?.color || '#7c7c7c');
-				wrapper.appendChild(badge);
-
-				// Link to target
-				const targetLink = document.createElement('a');
-				targetLink.className = 'internal-link typed-link-target';
-				targetLink.textContent = link.alias || link.target;
-				targetLink.setAttribute('href', link.target);
-				targetLink.setAttribute('data-href', link.target);
-				targetLink.addEventListener('click', (e) => {
-					e.preventDefault();
-					this.navigateToTarget(link.target, link.type);
-				});
-				wrapper.appendChild(targetLink);
-
-				// Replace text node
 				const parent = node.parentNode;
 				if (parent) {
 					const beforeNode = document.createTextNode(beforeLink);
@@ -272,6 +275,95 @@ export default class TypedLinksPlugin extends Plugin {
 				}
 			}
 		}
+	}
+
+	private processBrokenLinks(el: HTMLElement): void {
+		// Find internal links that contain :: (typed link syntax)
+		const links = el.querySelectorAll('a.internal-link');
+
+		for (const linkEl of Array.from(links)) {
+			const href = linkEl.getAttribute('data-href') || linkEl.getAttribute('href') || '';
+			const text = linkEl.textContent || '';
+
+			// Check if this looks like a typed link
+			// Pattern: "type::Target" in href or text
+			const typedMatch = href.match(/^([a-zA-Z][\w-]*)::(.*)/);
+			if (typedMatch) {
+				const type = typedMatch[1].toLowerCase();
+				const target = typedMatch[2];
+
+				const wrapper = this.createTypedLinkElement({
+					type,
+					target,
+					alias: text !== href ? text : undefined,
+					raw: `[[${href}]]`,
+					from: 0,
+					to: 0,
+				});
+
+				linkEl.parentNode?.replaceChild(wrapper, linkEl);
+			}
+		}
+
+		// Also check for unlinked text patterns (Obsidian might not create links for invalid syntax)
+		// Look for [[type::target]] patterns that weren't converted to links
+		const html = el.innerHTML;
+		const typedLinkRegex = /\[\[([a-zA-Z][\w-]*)::((?:[^\]|]|\][^\]])+?)(?:\|([^\]]+))?\]\]/g;
+
+		if (typedLinkRegex.test(html)) {
+			// Reset regex
+			typedLinkRegex.lastIndex = 0;
+
+			el.innerHTML = html.replace(typedLinkRegex, (match, type, target, alias) => {
+				const relationType = this.getRelationType(type.toLowerCase());
+				const color = relationType?.color || '#7c7c7c';
+				const label = relationType?.label || type;
+				const displayText = alias || target;
+
+				return `<span class="typed-link-reading"><span class="typed-link-badge" style="--badge-color: ${color}">${label}</span><a class="internal-link typed-link-target" data-href="${target}" href="${target}">${displayText}</a></span>`;
+			});
+
+			// Re-attach click handlers to newly created links
+			const newLinks = el.querySelectorAll('.typed-link-reading .typed-link-target');
+			for (const link of Array.from(newLinks)) {
+				link.addEventListener('click', (e) => {
+					e.preventDefault();
+					const target = link.getAttribute('data-href') || '';
+					this.navigateToTarget(target, '');
+				});
+			}
+		}
+	}
+
+	private createTypedLinkElement(link: {type: string; target: string; alias?: string}): HTMLSpanElement {
+		const wrapper = document.createElement('span');
+		wrapper.className = 'typed-link-reading';
+
+		// Check if link target exists
+		const isBroken = !this.linkExists(link.target);
+		if (isBroken) {
+			wrapper.classList.add('typed-link-broken');
+		}
+
+		const badge = document.createElement('span');
+		badge.className = 'typed-link-badge';
+		const relationType = this.getRelationType(link.type);
+		badge.textContent = relationType?.label || link.type;
+		badge.style.setProperty('--badge-color', relationType?.color || '#7c7c7c');
+		wrapper.appendChild(badge);
+
+		const targetLink = document.createElement('a');
+		targetLink.className = 'internal-link typed-link-target';
+		targetLink.textContent = link.alias || link.target;
+		targetLink.setAttribute('href', link.target);
+		targetLink.setAttribute('data-href', link.target);
+		targetLink.addEventListener('click', (e) => {
+			e.preventDefault();
+			this.navigateToTarget(link.target, link.type);
+		});
+		wrapper.appendChild(targetLink);
+
+		return wrapper;
 	}
 
 	private getRelationType(typeId: string): RelationType | undefined {

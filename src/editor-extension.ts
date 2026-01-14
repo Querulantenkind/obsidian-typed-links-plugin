@@ -71,7 +71,8 @@ function isInLivePreview(view: EditorView): boolean {
 // Create decorations for typed links
 function buildDecorations(
 	view: EditorView,
-	settings: TypedLinksSettings
+	settings: TypedLinksSettings,
+	resolveLink?: (target: string) => boolean
 ): DecorationSet {
 	const builder = new RangeSetBuilder<Decoration>();
 
@@ -86,6 +87,8 @@ function buildDecorations(
 			const relationType = getRelationType(link.type, settings);
 			const color = relationType?.color || settings.unknownTypeColor;
 			const label = relationType?.label || link.type;
+			const isBroken = resolveLink ? !resolveLink(link.target) : false;
+			const brokenClass = isBroken ? ' typed-link-broken' : '';
 
 			if (settings.displayMode === 'badge' && isLivePreview) {
 				// Badge mode: show type as small badge before target
@@ -106,7 +109,7 @@ function buildDecorations(
 					typeEndPos,
 					link.to,
 					Decoration.mark({
-						class: 'typed-link-target',
+						class: 'typed-link-target' + brokenClass,
 						attributes: {
 							'data-type': link.type,
 							'style': `--type-color: ${color}`,
@@ -119,7 +122,7 @@ function buildDecorations(
 					link.from,
 					link.to,
 					Decoration.mark({
-						class: 'typed-link typed-link-inline',
+						class: 'typed-link typed-link-inline' + brokenClass,
 						attributes: {
 							'data-type': link.type,
 							'style': `--type-color: ${color}`,
@@ -145,7 +148,7 @@ function buildDecorations(
 					link.from,
 					link.to,
 					Decoration.mark({
-						class: 'typed-link typed-link-hidden',
+						class: 'typed-link typed-link-hidden' + brokenClass,
 						attributes: {
 							'data-type': link.type,
 						},
@@ -161,14 +164,15 @@ function buildDecorations(
 // Create the editor extension
 export function createTypedLinksExtension(
 	settings: TypedLinksSettings,
-	onLinkClick?: (target: string, type: string) => void
+	onLinkClick?: (target: string, type: string) => void,
+	resolveLink?: (target: string) => boolean
 ) {
 	return ViewPlugin.fromClass(
 		class {
 			decorations: DecorationSet;
 
 			constructor(view: EditorView) {
-				this.decorations = buildDecorations(view, settings);
+				this.decorations = buildDecorations(view, settings, resolveLink);
 			}
 
 			update(update: ViewUpdate) {
@@ -177,7 +181,7 @@ export function createTypedLinksExtension(
 					update.viewportChanged ||
 					update.selectionSet
 				) {
-					this.decorations = buildDecorations(update.view, settings);
+					this.decorations = buildDecorations(update.view, settings, resolveLink);
 				}
 			}
 		},

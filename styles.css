@@ -45,6 +45,29 @@
 }
 
 /* --------------------------------------------------------------------------
+   Broken Links
+   -------------------------------------------------------------------------- */
+
+.typed-link-broken,
+.typed-link-broken .typed-link-target {
+	color: var(--text-error) !important;
+	text-decoration: underline wavy var(--text-error) !important;
+}
+
+.typed-link-broken::after {
+	content: '?';
+	font-size: 0.7em;
+	color: var(--text-error);
+	vertical-align: super;
+	margin-left: 1px;
+}
+
+.typed-link-reading.typed-link-broken .typed-link-target {
+	color: var(--text-error) !important;
+	text-decoration: underline wavy var(--text-error) !important;
+}
+
+/* --------------------------------------------------------------------------
    Reading View
    -------------------------------------------------------------------------- */
 

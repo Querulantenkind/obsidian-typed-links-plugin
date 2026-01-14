@@ -85,8 +85,14 @@ export class TypedLinksPanel extends ItemView {
 				badge.textContent = relationType?.label || link.type;
 				badge.style.setProperty('--badge-color', relationType?.color || '#7c7c7c');
 
+				// Check if target exists
+				const targetExists = this.app.metadataCache.getFirstLinkpathDest(
+					link.target,
+					this.currentFile?.path || ''
+				);
+
 				const targetLink = li.createEl('a', {
-					cls: 'typed-link-target-link',
+					cls: targetExists ? 'typed-link-target-link' : 'typed-link-target-link typed-link-broken',
 					text: link.alias || link.target,
 				});
 				targetLink.addEventListener('click', (e) => {
