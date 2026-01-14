@@ -58,6 +58,16 @@ class TypeBadgeWidget extends WidgetType {
 	}
 }
 
+// Safely check for live preview mode
+function isInLivePreview(view: EditorView): boolean {
+	try {
+		return view.state.field(editorLivePreviewField, false);
+	} catch {
+		// Field not available, assume false
+		return false;
+	}
+}
+
 // Create decorations for typed links
 function buildDecorations(
 	view: EditorView,
@@ -66,7 +76,7 @@ function buildDecorations(
 	const builder = new RangeSetBuilder<Decoration>();
 
 	// Check if we're in live preview mode
-	const isLivePreview = view.state.field(editorLivePreviewField, false);
+	const isLivePreview = isInLivePreview(view);
 
 	for (const {from, to} of view.visibleRanges) {
 		const text = view.state.doc.sliceString(from, to);
